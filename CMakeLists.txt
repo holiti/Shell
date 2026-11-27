@@ -14,6 +14,11 @@ target_sources(main
         src/main.cpp
 )
 
+target_link_libraries(main
+    PRIVATE
+        console
+        spdlog::spdlog
+)
 
 
 

@@ -1,168 +1,212 @@
 #include "AutoComplete.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
-#include <optional>
 #include <string>
-#include <string_view>
 #include <system_error>
-#include <unistd.h>
 #include <vector>
 
 namespace fs = std::filesystem;
 
 class AutoCompleteTest : public ::testing::Test {
    protected:
-    fs::path root_;
-    fs::path bin1_;
-    fs::path bin2_;
-    fs::path cwd_;
-
-    std::optional<std::string> old_path_;
-
     void SetUp() override {
-        static std::atomic<unsigned long long> counter{0};
+        orig_cwd_ = fs::current_path();
+        if (const char* env = std::getenv("PATH")) {
+            has_orig_path_ = true;
+            orig_path_ = env;
+        }
 
-        const auto test_id =
-            std::string(::testing::UnitTest::GetInstance()->current_test_info()->name());
-        root_ = fs::temp_directory_path() / ("autocomplete_test_" + std::to_string(::getpid()) +
-                                             "_" + std::to_string(counter++) + "_" + test_id);
+        test_root_ = fs::temp_directory_path() / "mercy_autocomplete_gtest";
+        std::error_code ec;
+        fs::remove_all(test_root_, ec);
 
-        bin1_ = root_ / "bin1";
-        bin2_ = root_ / "bin2";
-        cwd_ = root_ / "cwd";
+        bin1_ = test_root_ / "bin1";
+        bin2_ = test_root_ / "bin2";
+        work_ = test_root_ / "work";
+        sub_ = work_ / "sub";
 
         fs::create_directories(bin1_);
         fs::create_directories(bin2_);
-        fs::create_directories(cwd_);
+        fs::create_directories(sub_);
 
-        if (const char* value = std::getenv("PATH"); value != nullptr) {
-            old_path_ = value;
-        }
+        // Команды в PATH
+        CreateFile(bin1_ / "my_echo");
+        CreateFile(bin1_ / "my_exit");
+        CreateFile(bin1_ / "other_cmd");
+        CreateFile(bin2_ / "my_cat");
 
-        const std::string test_path = bin1_.string() + ":" + bin2_.string();
-        ASSERT_EQ(::setenv("PATH", test_path.c_str(), 1), 0) << "Failed to set PATH for the test";
+        // Файлы в рабочей директории
+        CreateFile(work_ / "file1.txt");
+        CreateFile(work_ / "file2.log");
+        CreateFile(work_ / "script.sh");
+        CreateFile(sub_ / "sub_file.txt");
+        CreateFile(sub_ / "sub_other.txt");
+
+        fs::current_path(work_);
+
+        std::string fake_path = bin1_.string() + ":" + bin2_.string() + ":/nonexistent_dir_12345";
+        setenv("PATH", fake_path.c_str(), 1);
     }
 
     void TearDown() override {
-        if (old_path_.has_value()) {
-            ::setenv("PATH", old_path_->c_str(), 1);
+        std::error_code ec;
+        fs::current_path(orig_cwd_, ec);
+
+        if (has_orig_path_) {
+            setenv("PATH", orig_path_.c_str(), 1);
         } else {
-            ::unsetenv("PATH");
+            unsetenv("PATH");
         }
 
-        std::error_code ec;
-        fs::remove_all(root_, ec);
+        fs::remove_all(test_root_, ec);
     }
 
-    void CreateFile(const fs::path& file) {
-        fs::create_directories(file.parent_path());
-        std::ofstream output(file);
-        ASSERT_TRUE(output.is_open()) << "Cannot create file: " << file;
-        output << "test";
+    static void CreateFile(const fs::path& path) {
+        std::ofstream ofs(path);
+        ofs << "";
     }
 
-    std::vector<std::string> Complete(
-        std::string_view input, std::size_t position, const fs::path& working_directory) {
-        // FindMatches currently accepts a non-const path reference.
-        fs::path path = working_directory;
-        AutoComplete completer;
-        return completer.FindMatches(input, position, path);
+    static std::vector<std::string> Sorted(std::vector<std::string> vec) {
+        std::sort(vec.begin(), vec.end());
+        return vec;
     }
 
-    std::vector<std::string> Complete(std::string_view input, std::size_t position) {
-        return Complete(input, position, cwd_);
-    }
+    fs::path orig_cwd_;
+    bool has_orig_path_ = false;
+    std::string orig_path_;
 
-    static void ExpectSameMatches(
-        std::vector<std::string> actual, std::vector<std::string> expected) {
-        std::sort(actual.begin(), actual.end());
-        std::sort(expected.begin(), expected.end());
-        EXPECT_EQ(actual, expected);
-    }
+    fs::path test_root_;
+    fs::path bin1_;
+    fs::path bin2_;
+    fs::path work_;
+    fs::path sub_;
 };
 
-TEST_F(AutoCompleteTest, FindsCommandsInAllPathDirectories) {
-    CreateFile(bin1_ / "foo");
-    CreateFile(bin1_ / "foobar");
-    CreateFile(bin1_ / "bar");
-    CreateFile(bin2_ / "food");
+TEST_F(AutoCompleteTest, EmptyInputReturnsEmpty) {
+    AutoComplete ac;
+    EXPECT_TRUE(ac.FindMatches("", 0).empty());
+}
 
-    const auto result = Complete("fo", 2);
+TEST_F(AutoCompleteTest, PositionOutOfBoundsReturnsEmpty) {
+    AutoComplete ac;
+    EXPECT_TRUE(ac.FindMatches("my_", 10).empty());
+}
 
-    ExpectSameMatches(result, {"foo", "foobar", "food"});
+TEST_F(AutoCompleteTest, UnsetPathDoesNotCrash) {
+    unsetenv("PATH");
+    AutoComplete ac;
+    EXPECT_TRUE(ac.FindMatches("my_", 3).empty());
+}
+
+TEST_F(AutoCompleteTest, FindsCommandsAcrossPathAndSkipsMissingDirs) {
+    AutoComplete ac;
+    auto matches = Sorted(ac.FindMatches("my_", 3));
+    std::vector<std::string> expected = {"my_cat", "my_echo", "my_exit"};
+    EXPECT_EQ(matches, expected);
+}
+
+TEST_F(AutoCompleteTest, EmptyPathSegmentTreatedAsCurrentDir) {
+    // Ведущее ':' означает текущую директорию "."
+    std::string path_with_empty = ":" + bin1_.string();
+    setenv("PATH", path_with_empty.c_str(), 1);
+
+    AutoComplete ac;
+    auto matches = Sorted(ac.FindMatches("scr", 3));
+    std::vector<std::string> expected = {"script.sh"};
+    EXPECT_EQ(matches, expected);
+}
+
+TEST_F(AutoCompleteTest, FirstWordWithSlashSearchesFilesInsteadOfPath) {
+    AutoComplete ac;
+
+    auto local_matches = Sorted(ac.FindMatches("./sc", 4));
+    EXPECT_EQ(local_matches, std::vector<std::string>{"script.sh"});
+
+    // Команды из PATH через "./" искаться не должны
+    auto path_matches = ac.FindMatches("./my_", 5);
+    EXPECT_TRUE(path_matches.empty());
 }
 
 TEST_F(AutoCompleteTest, FindsFilesInCurrentDirectory) {
-    CreateFile(cwd_ / "foo.txt");
-    CreateFile(cwd_ / "foobar.txt");
-    CreateFile(cwd_ / "bar.txt");
-
-    const std::string input = "echo foo";
-    const auto result = Complete(input, input.size());
-
-    ExpectSameMatches(result, {"foo.txt", "foobar.txt"});
+    AutoComplete ac;
+    auto matches = Sorted(ac.FindMatches("cat fi", 6));
+    std::vector<std::string> expected = {"file1.txt", "file2.log"};
+    EXPECT_EQ(matches, expected);
 }
 
-TEST_F(AutoCompleteTest, FindsFilesInSpecifiedSubdirectory) {
-    CreateFile(cwd_ / "subdir" / "foo.txt");
-    CreateFile(cwd_ / "subdir" / "foobar.txt");
-    CreateFile(cwd_ / "other" / "foo.txt");
-
-    const std::string input = "echo subdir/foo";
-    const auto result = Complete(input, input.size());
-
-    ExpectSameMatches(result, {"foo.txt", "foobar.txt"});
+TEST_F(AutoCompleteTest, FindsAllEntriesAfterTrailingSpace) {
+    AutoComplete ac;
+    auto matches = Sorted(ac.FindMatches("cat ", 4));
+    std::vector<std::string> expected = {"file1.txt", "file2.log", "script.sh", "sub"};
+    EXPECT_EQ(matches, expected);
 }
 
-TEST_F(AutoCompleteTest, IgnoresDirectories) {
-    fs::create_directories(cwd_ / "foo_dir");
-    CreateFile(cwd_ / "foo_file");
-
-    const std::string input = "echo foo";
-    const auto result = Complete(input, input.size());
-
-    ExpectSameMatches(result, {"foo_file"});
+TEST_F(AutoCompleteTest, FindsFilesInSubdirectory) {
+    AutoComplete ac;
+    auto matches = Sorted(ac.FindMatches("cat sub/sub_", 12));
+    std::vector<std::string> expected = {"sub_file.txt", "sub_other.txt"};
+    EXPECT_EQ(matches, expected);
 }
 
-TEST_F(AutoCompleteTest, DoesNotReturnNamesWithoutMatchingPrefix) {
-    CreateFile(cwd_ / "bar.txt");
-    CreateFile(cwd_ / "baz.txt");
-
-    const std::string input = "echo fo";
-    const auto result = Complete(input, input.size());
-
-    EXPECT_TRUE(result.empty());
+TEST_F(AutoCompleteTest, NonExistentDirectoryDoesNotThrow) {
+    AutoComplete ac;
+    auto matches = ac.FindMatches("cat no_such_dir/fi", 18);
+    EXPECT_TRUE(matches.empty());
 }
 
-TEST_F(AutoCompleteTest, FindsWholeWordWhenCursorIsInsideIt) {
-    CreateFile(cwd_ / "foobar");
-    CreateFile(cwd_ / "foobar_extra");
-    CreateFile(cwd_ / "foobaz");
-
-    const std::string input = "echo foobar";
-    const auto result = Complete(input, 7);
-
-    // The implementation uses the whole token around the cursor as a prefix.
-    ExpectSameMatches(result, {"foobar", "foobar_extra"});
+TEST_F(AutoCompleteTest, FindsMatchesWithCursorInMiddleOfLine) {
+    AutoComplete ac;
+    // Курсор стоит сразу после "fi" (индекс 6)
+    auto matches = Sorted(ac.FindMatches("cat fi other_arg", 6));
+    std::vector<std::string> expected = {"file1.txt", "file2.log"};
+    EXPECT_EQ(matches, expected);
 }
 
-TEST_F(AutoCompleteTest, ReturnsEmptyForEmptyInput) {
-    EXPECT_TRUE(Complete("", 0).empty());
+TEST_F(AutoCompleteTest, CompleteStringReplacesCommand) {
+    AutoComplete ac;
+    std::string line = "my_e";
+    size_t new_pos = ac.CompleteString(line, 4, "my_echo");
+
+    EXPECT_EQ(line, "my_echo");
+    EXPECT_EQ(new_pos, 7U);
 }
 
-TEST_F(AutoCompleteTest, ReturnsEmptyWhenCursorIsPastEnd) {
-    const std::string input = "echo foo";
-    EXPECT_TRUE(Complete(input, input.size() + 1).empty());
+TEST_F(AutoCompleteTest, CompleteStringCommandWithCursorInMiddleAndTrailingArgs) {
+    AutoComplete ac;
+    std::string line = "my_e arg1 arg2";
+    size_t new_pos = ac.CompleteString(line, 2, "my_echo");
+
+    EXPECT_EQ(line, "my_echo arg1 arg2");
+    EXPECT_EQ(new_pos, 7U);
 }
 
-TEST_F(AutoCompleteTest, ReturnsEmptyForNonexistentDirectory) {
-    const std::string input = "echo foo";
-    const fs::path missing_directory = root_ / "does_not_exist";
+TEST_F(AutoCompleteTest, CompleteStringPreservesDirectoryPrefix) {
+    AutoComplete ac;
+    std::string line = "cat sub/sub_f";
+    size_t new_pos = ac.CompleteString(line, line.size(), "sub_file.txt");
 
-    EXPECT_TRUE(Complete(input, input.size(), missing_directory).empty());
+    EXPECT_EQ(line, "cat sub/sub_file.txt");
+    EXPECT_EQ(new_pos, line.size());
+}
+
+TEST_F(AutoCompleteTest, CompleteStringPreservesLeadingDotSlashForLocalCommand) {
+    AutoComplete ac;
+    std::string line = "./sc";
+    size_t new_pos = ac.CompleteString(line, line.size(), "script.sh");
+
+    EXPECT_EQ(line, "./script.sh");
+    EXPECT_EQ(new_pos, 11U);
+}
+
+TEST_F(AutoCompleteTest, CompleteStringAfterSpaceInsertsFilename) {
+    AutoComplete ac;
+    std::string line = "cat ";
+    size_t new_pos = ac.CompleteString(line, 4, "file1.txt");
+
+    EXPECT_EQ(line, "cat file1.txt");
+    EXPECT_EQ(new_pos, 13U);
 }

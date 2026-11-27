@@ -11,12 +11,12 @@ target_sources(console
             ${HEAD_DIR}
         FILES
             #${HEAD_DIR}/Console.h
-            ${HEAD_DIR}/ConsoleField.h
+            ${HEAD_DIR}/LineEdit.h
             #${HEAD_DIR}/Terminal.h
             ${HEAD_DIR}/AutoComplete.h
     PRIVATE
         #${SRC_DIR}/Console.cpp
-        ${SRC_DIR}/ConsoleField.cpp
+        ${SRC_DIR}/LineEdit.cpp
         #${SRC_DIR}/Terminal.cpp
         ${SRC_DIR}/AutoComplete.cpp
 
