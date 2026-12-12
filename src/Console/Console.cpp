@@ -1,0 +1,173 @@
+#include "Console.h"
+
+#include "AutoComplete.h"
+#include "LineEdit.h"
+
+#include <filesystem>
+#include <spdlog/spdlog.h>
+
+Console::Console() : term_() {
+    int row_size = term_.GetTerminalSize()->ws_col;
+
+    spdlog::debug("Console: initialized ({} columns)", row_size);
+}
+
+Terminal& Console::GetTerminal() {
+    return term_;
+}
+
+bool Console::IsAnsiiEnd(char ch) const {
+    return 0x40 <= ch && ch <= 0x7E;
+}
+
+void Console::CharDispatcher(char ch) {
+    switch (static_cast<unsigned char>(ch)) {
+        case CTRA:  // Ctrl+A
+            spdlog::trace("Console: Ctrl+A");
+            if (state_ == ConsoleState::kInput) {
+                line_.ToBegin();
+            }
+            break;
+        case CTRE:  // Ctrl+E
+            spdlog::trace("Console: Ctrl+E");
+            if (state_ == ConsoleState::kInput) {
+                line_.ToEnd();
+            }
+            break;
+        case DEL:
+        case BS:  // Backspace / Ctrl+H
+            spdlog::trace("Console: Backspace");
+            if (state_ == ConsoleState::kInput) {
+                line_.DeleteChar();
+                line_.ShowLine();
+            }
+            break;
+        case CTRW:  // Ctrl+W
+            spdlog::trace("Console: Ctrl+W");
+            if (state_ == ConsoleState::kInput) {
+                line_.DeleteWord();
+                line_.ShowLine();
+            }
+            break;
+        case CTRC:  // Ctrl+C
+            spdlog::debug("Console: Ctrl+C");
+            if (state_ == ConsoleState::kInput) {
+                line_.SetContent("");
+                line_.SetCursorPos(0);
+                line_.ShowLine();
+            }
+            break;
+        case TAB:  // HINTS
+            spdlog::trace("Console: Tab");
+            if (state_ == ConsoleState::kInput) {
+                std::vector<std::string> suggestions;
+                suggestions = compliter_.FindMatches(line_.GetContent(), line_.GetCursorPos());
+                spdlog::debug("Console: {} completion matches", suggestions.size());
+                if (suggestions.size() != 1) {
+                    line_.ShowHints(suggestions);
+                } else {
+                    std::string str(line_.GetContent());
+                    size_t cursor_pos = AutoComplete::CompleteString(
+                        str, line_.GetCursorPos(), suggestions.front());
+                    line_.SetContent(str);
+                    line_.SetCursorPos(cursor_pos);
+                    spdlog::debug("Console: completion applied");
+                    line_.ShowLine();
+                }
+            }
+            break;
+        case LF:
+            if (state_ == ConsoleState::kHistory) {
+                spdlog::debug("Console: leaving history mode");
+                state_ = ConsoleState::kInput;
+            }
+            break;
+        default:
+            if (state_ == ConsoleState::kInput) {
+                line_.AddChar(ch);
+                line_.ShowLine();
+            }
+            break;
+    }
+}
+
+void Console::AnciiDispatcher(std::string_view seq) {
+    if (seq == LEFTROW) {
+        spdlog::trace("Console: Left arrow");
+        if (state_ == ConsoleState::kInput) {
+            line_.MoveLeft();
+        }
+    } else if (seq == RIGHTROW) {
+        spdlog::trace("Console: Right arrow");
+        if (state_ == ConsoleState::kInput) {
+            line_.MoveRight();
+        }
+    } else if (seq == UPROW) {
+        spdlog::debug("Console: history up");
+        if (state_ == ConsoleState::kInput) {
+            state_ = ConsoleState::kHistory;
+            spdlog::debug("Console: entering history mode");
+            history_.Init();
+            history_.SaveCmd(line_.GetContent());
+        }
+        if (state_ == ConsoleState::kHistory) {
+            line_.SetContent(history_.PrevCmd());
+            spdlog::trace("Console: recalled {} characters", line_.GetContent().size());
+            line_.ToEnd();
+            line_.ShowLine();
+        }
+    } else if (seq == DOWNROW) {
+        spdlog::debug("Console: history down");
+        if (state_ != ConsoleState::kHistory) {
+            spdlog::trace("Console: history down ignored outside history mode");
+            return;
+        }
+        line_.SetContent(history_.NextCmd());
+        spdlog::trace("Console: recalled {} characters", line_.GetContent().size());
+        line_.ToEnd();
+        line_.ShowLine();
+    } else if (seq == DELETE) {
+        spdlog::trace("Console: Delete");
+        if (state_ == ConsoleState::kInput) {
+            line_.DeleteChar();
+            line_.ShowLine();
+        }
+    } else {
+        spdlog::debug("Console: unhandled ANSI sequence ({} bytes)", seq.size());
+    }
+}
+
+std::string Console::ReadString(int code) {
+    spdlog::debug("Console: reading command (status {})", code);
+
+    std::string ancii;
+    std::filesystem::path path = std::filesystem::current_path();
+    state_ = Console::ConsoleState::kInput;
+    line_.Init(code);
+    line_.ShowLine();
+
+    history_.Init();
+
+    char ch;
+    while ((ch = getchar()) != LF || state_ != ConsoleState::kInput) {
+        if (!ancii.empty()) {
+            ancii.push_back(ch);
+            if (IsAnsiiEnd(ch) && ancii.size() > 2) {
+                spdlog::trace("Console: received ANSI sequence ({} bytes)", ancii.size());
+                AnciiDispatcher(ancii);
+                ancii.clear();
+            }
+        } else if (ch == ESC) {
+            ancii.push_back(ch);
+            spdlog::trace("Console: escape sequence started");
+        } else {
+            CharDispatcher(ch);
+        }
+    }
+
+    spdlog::debug("Console: command read ({} characters)", line_.GetContent().size());
+
+    history_.WriteCmd(line_.GetContent());
+    spdlog::trace("Console: history write requested");
+    return std::string(line_.GetContent());
+}
