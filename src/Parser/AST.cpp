@@ -70,24 +70,28 @@ List Parser::ParseList() {
 
 AndOr Parser::ParseAndOr() {
     using Token = Tokenizer::TokenType;
+    using Sep = AndOr::Separator;
     AndOr list;
     Token type = Token::Null;
+    Sep last_sep = Sep::kNull;
 
     do {
-        list.pipes_.emplace_back(ParsePipeline(), AndOr::Separator::kNull);
+        list.list_.emplace_back(last_sep, ParsePipeline());
 
         type = tk_.GetType();
         if (type == Token::And) {
-            list.pipes_.back().second = AndOr::Separator::kAnd;
+            last_sep = AndOr::Separator::kAnd;
             tk_.Consume();
         } else if (type == Token::Or) {
-            list.pipes_.back().second = AndOr::Separator::kOr;
+            last_sep = AndOr::Separator::kOr;
             tk_.Consume();
+        } else {
+            last_sep = Sep::kNull;
         }
 
     } while (type == Token::And || type == Token::Or);
 
-    spdlog::debug("Parser: parsed AndOr with {} pipelines", list.pipes_.size());
+    spdlog::debug("Parser: parsed AndOr with {} pipelines", list.list_.size());
 
     return list;
 }
@@ -98,12 +102,12 @@ Pipeline Parser::ParsePipeline() {
 
     while (true) {
         if (tk_.GetType() == Token::LParen) {
-            pipe.cmds_.emplace_back(ParseGroup());
+            pipe.list_.emplace_back(ParseGroup());
         } else {
-            pipe.cmds_.emplace_back(ParseSimple());
+            pipe.list_.emplace_back(ParseSimple());
         }
 
-        const bool have_prev = pipe.cmds_.size() > 1;
+        const bool have_prev = pipe.list_.size() > 1;
         const bool have_next = tk_.GetType() == Token::Pipe;
 
         auto visitor = [have_prev, have_next](const auto& cmd) {
@@ -118,7 +122,7 @@ Pipeline Parser::ParsePipeline() {
             }
         };
 
-        std::visit(visitor, pipe.cmds_.back());
+        std::visit(visitor, pipe.list_.back());
 
         if (!have_next) {
             break;
@@ -127,7 +131,7 @@ Pipeline Parser::ParsePipeline() {
         tk_.Consume();
     }
 
-    spdlog::debug("Parser: parsed pipeline with {} commands", pipe.cmds_.size());
+    spdlog::debug("Parser: parsed pipeline with {} commands", pipe.list_.size());
 
     return pipe;
 }
@@ -173,7 +177,7 @@ Simple Parser::ParseSimple() {
     while (true) {
         Token type = tk_.GetType();
         if (type == Token::Word) {
-            simple.args.emplace_back(tk_.GetValue());
+            simple.list_.emplace_back(tk_.GetValue());
             tk_.Consume();
         } else if (IsRedirection(type)) {
             TryRedirection(simple, ParseRedirection());
@@ -181,11 +185,11 @@ Simple Parser::ParseSimple() {
             break;
         }
     }
-    if (simple.args.empty()) {
+    if (simple.list_.empty()) {
         throw ParserError("Simple: expected command");
     }
 
-    spdlog::debug("Parser: parsed simple command with {} words", simple.args.size());
+    spdlog::debug("Parser: parsed simple command with {} words", simple.list_.size());
     return simple;
 }
 

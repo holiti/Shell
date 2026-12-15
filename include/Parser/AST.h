@@ -10,6 +10,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -28,7 +29,7 @@ struct Simple {
     std::optional<Redirection> in_;
     std::optional<Redirection> out_;
 
-    std::vector<Argument> args;
+    std::vector<Argument> list_;
 };
 
 struct List;
@@ -45,7 +46,7 @@ using Command = std::variant<Group, Simple>;
 
 /// @brief Commands connected by `|` in left-to-right order.
 struct Pipeline {
-    std::vector<Command> cmds_;
+    std::vector<Command> list_;
 };
 
 /// @brief Pipelines joined by `&&` or `||`.
@@ -56,7 +57,7 @@ struct AndOr {
         kNull,
     };
     /// Each separator follows its pipeline. The last one is kNull.
-    std::vector<std::pair<Pipeline, Separator>> pipes_;
+    std::vector<std::pair<Separator, Pipeline>> list_;
     bool is_bg_process_ = false;  ///< A trailing `&` backgrounds the entire chain.
 };
 

@@ -12,10 +12,13 @@ include(cmake/Doxygen.cmake)
 # Console
 add_subdirectory(src/Console)
 add_subdirectory(tests/Console)
-add_subdirectory(tests/Parser)
 
 # Parser
 add_subdirectory(src/Parser)
+add_subdirectory(tests/Parser)
+
+# Executor
+# add_subdirectory(src/Executor)
 
 add_executable(main)
 target_sources(main
