@@ -8,10 +8,10 @@
 using TokenType = Tokenizer::TokenType;
 
 const std::unordered_map<std::string_view, TokenType> Tokenizer::operators = {
-  {"&", TokenType::Ampersand}, {"&&", TokenType::And},   {"||", TokenType::Or},
-  {"|", TokenType::Pipe},      {"(", TokenType::LParen}, {")", TokenType::RParen},
-  {"<", TokenType::Input},     {">", TokenType::Output}, {">>", TokenType::Append},
-  {"<<", TokenType::HereDoc}};
+  {"&", TokenType::Ampersand}, {"&&", TokenType::And},     {"||", TokenType::Or},
+  {"|", TokenType::Pipe},      {"(", TokenType::LParen},   {")", TokenType::RParen},
+  {"<", TokenType::Input},     {">", TokenType::Output},   {">>", TokenType::Append},
+  {"<<", TokenType::HereDoc},  {";", TokenType::Semicolon}};
 
 Tokenizer::Tokenizer(std::string str) : in_(str) {
     Consume();

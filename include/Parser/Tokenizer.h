@@ -33,6 +33,7 @@ class Tokenizer {
         Word,
 
         Ampersand,  // &
+        Semicolon,  // ;
         And,        // &&
         Or,         // ||
         Pipe,       // |
