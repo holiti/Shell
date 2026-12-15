@@ -1,5 +1,6 @@
 add_executable(parser_tests
     TokenizerTest.cpp
+    ASTTest.cpp
 )
 
 target_link_libraries(parser_tests

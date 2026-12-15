@@ -11,8 +11,10 @@ target_sources(parser
             ${HEAD_DIR}
         FILES
             ${HEAD_DIR}/Tokenizer.h
+            ${HEAD_DIR}/AST.h
     PRIVATE
         ${SRC_DIR}/Tokenizer.cpp
+        ${SRC_DIR}/AST.cpp
 )
 
 target_link_libraries(parser
