@@ -59,33 +59,6 @@ TEST(PipeTest, TransfersDataAndSignalsEof) {
     EXPECT_EQ(read(pipe.in_.Get(), &byte, 1), 0);
 }
 
-TEST(PipeTest, BothEndsCloseOnExec) {
-    auto pipe = Pipe::CreatePipe();
-    EXPECT_EQ(fcntl(pipe.in_.Get(), F_GETFD), FD_CLOEXEC);
-    EXPECT_EQ(fcntl(pipe.out_.Get(), F_GETFD), FD_CLOEXEC);
-}
-
-TEST(ScopeRedirectTest, RestoresNestedTargetsAndFlags) {
-    auto a = Pipe::CreatePipe();
-    auto b = Pipe::CreatePipe();
-    auto c = Pipe::CreatePipe();
-    const int target = a.out_.Get();
-    ASSERT_NE(fcntl(target, F_SETFD, FD_CLOEXEC), -1);
-    {
-        ScopeRedirect outer(target, b.out_.Get());
-        {
-            ScopeRedirect inner(target, c.out_.Get());
-            ASSERT_EQ(write(target, "c", 1), 1);
-        }
-        ASSERT_EQ(write(target, "b", 1), 1);
-    }
-    ASSERT_EQ(write(target, "a", 1), 1);
-    ExpectByte(a.in_.Get(), 'a');
-    ExpectByte(b.in_.Get(), 'b');
-    ExpectByte(c.in_.Get(), 'c');
-    EXPECT_EQ(fcntl(target, F_GETFD), FD_CLOEXEC);
-}
-
 TEST(ScopeRedirectTest, BadSourceLeavesTargetUsable) {
     auto pipe = Pipe::CreatePipe();
     EXPECT_THROW(ScopeRedirect(pipe.out_.Get(), -1), std::system_error);

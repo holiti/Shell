@@ -36,11 +36,7 @@ void UniqueFd::Reset(int fd) {
     fd_ = fd;
 }
 
-ScopeRedirect::ScopeRedirect(int target, int fd) : flags_(fcntl(target, F_GETFD)) {
-    if (flags_ == -1) {
-        spdlog::error("ScopeRedirect: bad fcntl(F_GETFD)");
-        SystemFail("fcntl(F_GETFD)");
-    }
+ScopeRedirect::ScopeRedirect(int target, int fd) {
     save_.Reset(dup(target));
     if (save_.Get() == -1) {
         spdlog::error("ScopeRedirect: error dup.");
@@ -60,10 +56,6 @@ ScopeRedirect::~ScopeRedirect() {
         if (code == -1) {
             spdlog::error("ScopeRedirect: bad dup2({},{})", save_.Get(), target_);
         }
-        code = fcntl(target_, F_SETFD, flags_);
-        if (code == -1) {
-            spdlog::error("ScopeRedirect: bad fcntl");
-        }
     }
 }
 
@@ -82,7 +74,7 @@ Pipe::Pipe(int fd[2]) : in_(fd[0]), out_(fd[1]) {
 
 Pipe Pipe::CreatePipe() {
     int fd[2];
-    if (pipe2(fd, O_CLOEXEC) == -1) {
+    if (pipe(fd) == -1) {
         SystemFail("Bad pipe2");
     }
 

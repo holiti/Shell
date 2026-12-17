@@ -62,7 +62,6 @@ class ScopeRedirect {
    private:
     UniqueFd save_{};
     int target_ = -1;
-    int flags_ = -1;
 };
 
 /// Owns both ends of a pipe.
