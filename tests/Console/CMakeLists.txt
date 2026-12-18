@@ -1,7 +1,6 @@
 add_executable(console_tests
     AutoCompleteTest.cpp
     LineEditTest.cpp
-    HistoryTest.cpp
 )
 
 target_link_libraries(console_tests

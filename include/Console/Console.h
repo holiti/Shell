@@ -2,28 +2,24 @@
 #define CONSOLE
 
 #include "AutoComplete.h"
-#include "History.h"
 #include "LineEdit.h"
-#include "Terminal.h"
 
 #include <string>
 
 /// @brief Handles interactive command input in the terminal.
 /// @details Coordinates line editing, completion, ANSI keys and command history.
 class Console {
-    Terminal term_{};        ///< Terminal interface.
-    LineEditor line_;        ///< Current command editor.
-    AutoComplete compliter_; ///< Command completion.
-    History history_;        ///< Command history.
+    LineEditor line_;         ///< Current command editor.
+    AutoComplete compliter_;  ///< Command completion.
 
     /// @brief Current input mode.
     enum class ConsoleState {
-        kInput,   ///< Normal line editing.
-        kHint,    ///< Mode reserved for completion hints.
-        kHistory, ///< Browsing saved commands.
+        kInput,                                           ///< Normal line editing.
+        kHint,                                            ///< Mode reserved for completion hints.
+        kHistory,                                         ///< Browsing saved commands.
     };
 
-    ConsoleState state_ = Console::ConsoleState::kInput; ///< Active input mode.
+    ConsoleState state_ = Console::ConsoleState::kInput;  ///< Active input mode.
 
    public:
     /// @brief Initializes the console and its input components.
@@ -33,9 +29,12 @@ class Console {
     /// @param code Status code passed to the line editor.
     /// @return The entered or recalled command.
     [[nodiscard]] std::string ReadString(int code);
-    /// @brief Provides access to the console terminal.
-    /// @return Reference to the owned terminal object.
-    [[nodiscard]] Terminal& GetTerminal();
+
+    /// Return singletone object
+    static Console& Instant() {
+        static Console con_;
+        return con_;
+    }
 
    private:
     /// @brief Checks whether a byte is in the ANSI final-byte range (0x40–0x7E).

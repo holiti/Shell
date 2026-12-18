@@ -20,8 +20,14 @@ class Terminal {
     Terminal& operator=(Terminal&&) = delete;
 
     [[nodiscard]] const winsize* GetTerminalSize() const;
+    /// Set Canonical mode
     void SetCanonical();
+
+    /// Set UnCanonical mode
     void SetUnCanonical();
+
+    /// Set Leader group of tty
+    void SetGroupPid(pid_t pgrp);
 
     ~Terminal();
 };

@@ -1,5 +1,4 @@
 
-
 #include "History.h"
 
 #include "spdlog/spdlog.h"

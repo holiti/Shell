@@ -2,18 +2,14 @@
 
 #include "AutoComplete.h"
 #include "LineEdit.h"
+#include "Shell.h"
+#include "spdlog/spdlog.h"
 
 #include <filesystem>
 #include <spdlog/spdlog.h>
 
-Console::Console() : term_() {
-    int row_size = term_.GetTerminalSize()->ws_col;
-
-    spdlog::debug("Console: initialized ({} columns)", row_size);
-}
-
-Terminal& Console::GetTerminal() {
-    return term_;
+Console::Console() {
+    spdlog::debug("Console: initialized");
 }
 
 bool Console::IsAnsiiEnd(char ch) const {
@@ -107,11 +103,11 @@ void Console::AnciiDispatcher(std::string_view seq) {
         if (state_ == ConsoleState::kInput) {
             state_ = ConsoleState::kHistory;
             spdlog::debug("Console: entering history mode");
-            history_.Init();
-            history_.SaveCmd(line_.GetContent());
+            Shell::Instant().GetHistory().Init();
+            Shell::Instant().GetHistory().SaveCmd(line_.GetContent());
         }
         if (state_ == ConsoleState::kHistory) {
-            line_.SetContent(history_.PrevCmd());
+            line_.SetContent(Shell::Instant().GetHistory().PrevCmd());
             spdlog::trace("Console: recalled {} characters", line_.GetContent().size());
             line_.ToEnd();
             line_.ShowLine();
@@ -122,7 +118,7 @@ void Console::AnciiDispatcher(std::string_view seq) {
             spdlog::trace("Console: history down ignored outside history mode");
             return;
         }
-        line_.SetContent(history_.NextCmd());
+        line_.SetContent(Shell::Instant().GetHistory().NextCmd());
         spdlog::trace("Console: recalled {} characters", line_.GetContent().size());
         line_.ToEnd();
         line_.ShowLine();
@@ -146,7 +142,7 @@ std::string Console::ReadString(int code) {
     line_.Init(code);
     line_.ShowLine();
 
-    history_.Init();
+    Shell::Instant().GetHistory().Init();
 
     char ch;
     while ((ch = getchar()) != LF || state_ != ConsoleState::kInput) {
@@ -165,9 +161,13 @@ std::string Console::ReadString(int code) {
         }
     }
 
+    line_.AddChar('\n');
+    line_.ShowLine();
+    line_.DeleteChar();
+
     spdlog::debug("Console: command read ({} characters)", line_.GetContent().size());
 
-    history_.WriteCmd(line_.GetContent());
+    Shell::Instant().GetHistory().WriteCmd(line_.GetContent());
     spdlog::trace("Console: history write requested");
     return std::string(line_.GetContent());
 }

@@ -2,6 +2,7 @@
 
 #include <spdlog/spdlog.h>
 #include <sys/ioctl.h>
+#include <system_error>
 #include <termios.h>
 #include <unistd.h>
 
@@ -55,4 +56,16 @@ void Terminal::SetUnCanonical() {
 Terminal::~Terminal() {
     spdlog::debug("Terminal: Destroying");
     SetCanonical();
+}
+
+void Terminal::SetGroupPid(pid_t pgrp) {
+    int code;
+    if (isatty(0)) {
+        code = tcsetpgrp(0, pgrp);
+    } else if (isatty(1)) {
+        code = tcsetpgrp(1, pgrp);
+    }
+    if (code == -1) {
+        throw std::system_error(errno, std::generic_category(), "tcsetpgrp");
+    }
 }
