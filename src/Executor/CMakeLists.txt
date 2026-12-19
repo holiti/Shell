@@ -10,16 +10,19 @@ target_sources(executor
         BASE_DIRS
             ${HEAD_DIR}
         FILES
-            #${HEAD_DIR}/Executor.h
+            ${HEAD_DIR}/Executor.h
             ${HEAD_DIR}/FdUtility.h
+            ${HEAD_DIR}/Jobs.h
     PRIVATE
-        #${SRC_DIR}/Executor.cpp
+        ${SRC_DIR}/Executor.cpp
         ${SRC_DIR}/FdUtility.cpp
+        ${SRC_DIR}/Jobs.cpp
 )
 
 target_link_libraries(executor
     PUBLIC
-        parser
     PRIVATE
         spdlog::spdlog
+        parser
+        shell
 )

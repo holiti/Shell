@@ -24,8 +24,8 @@ Terminal::Terminal() {
     *new_settings_ = *old_settings_;
 
     new_settings_->c_lflag &= ~(ICANON | ECHO | ISIG);
-    new_settings_->c_cc[VMIN] = 1;
-    new_settings_->c_cc[VTIME] = 0;
+    new_settings_->c_cc[VMIN] = 0;
+    new_settings_->c_cc[VTIME] = 1;
     SetUnCanonical();
 
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws_) == -1) {

@@ -1,12 +1,18 @@
 #include "Console.h"
 
 #include "AutoComplete.h"
+#include "JobManager.h"
 #include "LineEdit.h"
 #include "Shell.h"
 #include "spdlog/spdlog.h"
 
+#include <cerrno>
+#include <cstring>
 #include <filesystem>
-#include <spdlog/spdlog.h>
+#include <iostream>
+#include <sys/select.h>
+#include <sys/signal.h>
+#include <unistd.h>
 
 Console::Console() {
     spdlog::debug("Console: initialized");
@@ -133,6 +139,10 @@ void Console::AnciiDispatcher(std::string_view seq) {
     }
 }
 
+void Console::AddMessage(const std::string& str) {
+    std::cout << "\r\033[2K" << str << "\r\n" << std::flush;
+}
+
 std::string Console::ReadString(int code) {
     spdlog::debug("Console: reading command (status {})", code);
 
@@ -145,19 +155,48 @@ std::string Console::ReadString(int code) {
     Shell::Instant().GetHistory().Init();
 
     char ch;
-    while ((ch = getchar()) != LF || state_ != ConsoleState::kInput) {
-        if (!ancii.empty()) {
-            ancii.push_back(ch);
-            if (IsAnsiiEnd(ch) && ancii.size() > 2) {
-                spdlog::trace("Console: received ANSI sequence ({} bytes)", ancii.size());
-                AnciiDispatcher(ancii);
-                ancii.clear();
+    int last_error = 0;
+
+    while (true) {
+        Shell::Instant().GetJobManager().UpdateJobs();
+        if (Shell::Instant().GetJobManager().IsThereMessage()) {
+            spdlog::debug("Console: displaying background notifications");
+            while (Shell::Instant().GetJobManager().IsThereMessage()) {
+                AddMessage(Shell::Instant().GetJobManager().GetMessage());
             }
-        } else if (ch == ESC) {
-            ancii.push_back(ch);
-            spdlog::trace("Console: escape sequence started");
-        } else {
-            CharDispatcher(ch);
+            line_.ShowLine();
+        }
+
+        ssize_t res = read(STDIN_FILENO, &ch, 1);
+        if (res == -1) {
+            const int error = errno;
+            if (error != EINTR && error != EAGAIN && error != EWOULDBLOCK && error != last_error) {
+                spdlog::error("Console: read(stdin): {} (errno={})", std::strerror(error), error);
+                last_error = error;
+            }
+            continue;
+        }
+        last_error = 0;
+
+        if (res > 0) {
+            if (ch != LF || state_ != ConsoleState::kInput) {
+                if (!ancii.empty()) {
+                    ancii.push_back(ch);
+                    if (IsAnsiiEnd(ch) && ancii.size() > 2) {
+                        spdlog::trace("Console: received ANSI sequence ({} bytes)", ancii.size());
+                        AnciiDispatcher(ancii);
+                        ancii.clear();
+                    }
+                } else if (ch == ESC) {
+                    ancii.push_back(ch);
+                    spdlog::trace("Console: escape sequence started");
+                } else {
+                    CharDispatcher(ch);
+                }
+
+            } else {
+                break;
+            }
         }
     }
 

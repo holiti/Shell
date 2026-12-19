@@ -13,18 +13,21 @@ target_sources(shell
             ${HEAD_DIR}/Shell.h
             ${HEAD_DIR}/Terminal.h
             ${HEAD_DIR}/History.h
+            ${HEAD_DIR}/JobManager.h
+            ${HEAD_DIR}/SignalManager.h
     PRIVATE
         ${SRC_DIR}/Shell.cpp
         ${SRC_DIR}/Terminal.cpp
         ${SRC_DIR}/History.cpp
+        ${SRC_DIR}/JobManager.cpp
+        ${SRC_DIR}/SignalManager.cpp
 )
 
 target_link_libraries(shell
     PUBLIC
         console
+        executor
+        parser
     PRIVATE
         spdlog::spdlog
-        parser
-        executor
-
 )

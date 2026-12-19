@@ -36,6 +36,9 @@ class Console {
         return con_;
     }
 
+    /// Print message in terminal
+    void AddMessage(const std::string&);
+
    private:
     /// @brief Checks whether a byte is in the ANSI final-byte range (0x40–0x7E).
     /// @param ch Byte to check.

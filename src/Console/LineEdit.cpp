@@ -20,11 +20,11 @@ constexpr inline const char* WHITE = "\x1b[37m";
 
 void LineEditor::GeneratePrompt(int code, std::filesystem::path path) {
     /* PROMPT
-     * #Mercy# <[path]> [code]: content
+     * #Chuni2# <[path]> [code]: content
      */
     prompt_.clear();
     std::stringstream str;
-    str << Color::YELLOW << " <$ Mercy $> " << Color::CYAN << " <[" << path.string() << "]> ";
+    str << Color::YELLOW << " <$ Chuni2 $> " << Color::CYAN << " <[" << path.string() << "]> ";
     if (code != 0) {
         str << Color::RED;
     } else {
