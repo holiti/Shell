@@ -9,7 +9,7 @@
 /// @brief A child process launched for one pipeline command.
 struct Job {
     std::string name_;  ///< Command name.
-    pid_t pid_ = -1;  ///< Child PID, or -1 if unset.
+    pid_t pid_ = -1;    ///< Child PID, or -1 if unset.
 };
 
 /// @brief Tracks the children of a pipeline in launch order.
@@ -36,6 +36,9 @@ class JobGroup {
     /// @brief Called by the child before exec to create or join the process group.
     void AddToGroup();
 
+    /// @brief Add code of ended command
+    void AddCompleted(int code);
+
     /// @return The number of registered children, including those already reaped.
     size_t Size() const {
         return jobs_.size();
@@ -59,6 +62,7 @@ class JobGroup {
     pid_t pgid_ = 0;  ///< Process group ID, or zero before the group is established.
     Mode mode_ = Mode::kForeground;
     std::vector<Job> jobs_;
+    int ccode_ = -1;
 };
 
 #endif

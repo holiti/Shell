@@ -25,6 +25,9 @@ add_subdirectory(tests/Parser)
 add_subdirectory(src/Executor)
 add_subdirectory(tests/Executor)
 
+# Builtin
+add_subdirectory(src/builtin)
+
 add_executable(main)
 target_sources(main
     PRIVATE

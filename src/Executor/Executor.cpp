@@ -1,6 +1,7 @@
 #include "Executor.h"
 
 #include "AST.h"
+#include "Builtin.h"
 #include "FdUtility.h"
 #include "Jobs.h"
 #include "Shell.h"
@@ -102,7 +103,6 @@ int Executor::ExecutePipeline(const Pipeline& list) {
         }
 
         pid_t current_pid = LaunchCommand(list.list_[i], mgr, gr);
-        spdlog::trace("Executor: stage {} started (pid={})", i + 1, current_pid);
         prev_fd = std::move(pipe.in_);
     }
     return gr.WaitJobs();
@@ -117,15 +117,19 @@ pid_t Executor::LaunchCommand(const Simple& cmd, FdManager& mgr, JobGroup& gr) {
     UniqueFd input;
     UniqueFd output;
 
+    std::unique_ptr<char*[]> args = MakeArgs(cmd);
+
+    if (Builtin::IsBuiltinCmd(cmd.list_.front())) {
+        gr.AddCompleted(Builtin::RunBuiltin(cmd.list_.front(), args.get()));
+        return 0;
+    }
+
     pid_t pid = fork();
     if (pid == -1) {
         throw std::system_error(errno, std::generic_category(), "fork: simple command");
     }
     if (pid == 0) {
-        std::unique_ptr<char*[]> args;
         try {
-            args = MakeArgs(cmd);
-
             Redirect(input, output, cmd.in_, cmd.out_, mgr);
             if (!mgr.Apply()) {
                 ChildError("apply file descriptor actions");
@@ -147,6 +151,8 @@ pid_t Executor::LaunchCommand(const Group& group, FdManager& mgr, JobGroup& gr) 
     UniqueFd input;
     UniqueFd output;
 
+    Redirect(input, output, group.in_, group.out_, mgr);
+
     pid_t pid = fork();
     if (pid == -1) {
         throw std::system_error(errno, std::generic_category(), "fork: command group");
@@ -154,7 +160,6 @@ pid_t Executor::LaunchCommand(const Group& group, FdManager& mgr, JobGroup& gr) 
 
     if (pid == 0) {
         try {
-            Redirect(input, output, group.in_, group.out_, mgr);
             if (!mgr.Apply()) {
                 ChildError("apply file descriptor actions");
             }

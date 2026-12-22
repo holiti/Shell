@@ -25,4 +25,5 @@ target_link_libraries(executor
         spdlog::spdlog
         parser
         shell
+        builtin
 )

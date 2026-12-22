@@ -58,10 +58,6 @@ void Shell::Run() {
         try {
             term_.SetUnCanonical();
             std::string s = con_.ReadString(code);
-            if (s == "exit") {
-                spdlog::info("Shell: exit requested");
-                break;
-            }
             List tree = Parser(Tokenizer(s)).MakeAst();
             term_.SetCanonical();
             code = exec_.Execute(tree);

@@ -16,6 +16,7 @@
 }
 
 pid_t JobGroup::AddJob(Job jb) {
+    ccode_ = -1;
     jobs_.emplace_back(jb);
     if (pgid_ == 0) {
         pgid_ = jb.pid_;
@@ -40,6 +41,10 @@ void JobGroup::AddToGroup() {
         pgid_ = pid;
     }
     SetTerminal(pgid_);
+}
+
+void JobGroup::AddCompleted(int code) {
+    ccode_ = code;
 }
 
 int JobGroup::WaitJobs() {
@@ -68,7 +73,11 @@ int JobGroup::WaitJobs() {
     if (mode_ == Mode::kForeground) {
         SetTerminal(GetPGid(0));
     }
-    return code;
+
+    if (ccode_ == -1) {
+        return code;
+    }
+    return ccode_;
 }
 
 pid_t JobGroup::GetPGid(pid_t pid) {
