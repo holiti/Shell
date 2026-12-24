@@ -53,19 +53,18 @@ int Executor::ExecuteAndOr(const AndOr& list) {
             Shell::Instant().GetJobManager().AddJob(pid);
             return 0;
         }
-        is_bg_ = true;
     }
     try {
         for (const auto& [sep, pipe] : list.list_) {
             using Sep = AndOr::Separator;
             if (sep == Sep::kNull || (code != 0 && sep == Sep::kOr) ||
                 (code == 0 && sep == Sep::kAnd)) {
-                code = ExecutePipeline(pipe);
+                code = ExecutePipeline(pipe, list.is_bg_process_);
             }
         }
 
     } catch (std::exception& ex) {
-        if (is_bg_) {
+        if (list.is_bg_process_) {
             ChildError(ex);
         }
         throw;
@@ -77,13 +76,12 @@ int Executor::ExecuteAndOr(const AndOr& list) {
     return code;
 }
 
-int Executor::ExecutePipeline(const Pipeline& list) {
-    spdlog::debug(
-        "Executor: starting pipeline (stages={}, background={})", list.list_.size(), is_bg_);
+int Executor::ExecutePipeline(const Pipeline& list, bool is_bg) {
+    spdlog::debug("Executor: starting pipeline (stages={})", list.list_.size());
 
     int code = 0;
     UniqueFd prev_fd;
-    JobGroup gr(is_bg_ ? JobGroup::Mode::kBackground : JobGroup::Mode::kForeground);
+    JobGroup gr(is_bg ? JobGroup::Mode::kBackground : JobGroup::Mode::kForeground);
 
     for (size_t i = 0; i < list.list_.size(); ++i) {
         Pipe pipe;

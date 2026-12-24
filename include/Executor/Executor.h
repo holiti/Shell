@@ -54,7 +54,7 @@ class Executor {
     /// @return The last command's exit status, or 128 plus the signal number
     /// if a signal terminated that command.
     /// @see JobGroup::WaitJobs()
-    int ExecutePipeline(const Pipeline&);
+    int ExecutePipeline(const Pipeline&, bool is_bg);
 
     /// @brief Dispatches a command variant to the simple-command or group overload.
     /// @param[in,out] mgr Descriptor actions prepared for this pipeline stage.
@@ -91,8 +91,6 @@ class Executor {
     /// @return An owned, null-terminated array of pointers into the command strings.
     /// @warning Keep the command alive and its strings unchanged until execvp() is called.
     static std::unique_ptr<char*[]> MakeArgs(const Simple&);
-
-    bool is_bg_ = false;
 };
 
 #endif
