@@ -7,7 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(SHELL_DATA_DIR "$ENV{HOME}/.cache/Shell")
 file(MAKE_DIRECTORY "${SHELL_DATA_DIR}")
-file(MAKE_DIRECTORY "${SHELL_DATA_DIR}/file")
+file(MAKE_DIRECTORY "${SHELL_DATA_DIR}/logs")
 
 include(CTest)
 include(cmake/Dependencies.cmake)
