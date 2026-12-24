@@ -33,7 +33,7 @@ class HistoryLog {
 class History : HistoryLog {
    public:
     /// Opens the history file.
-    History(const std::string& file = "./data/ShellLog.log");
+    History(const std::string& file);
 
     /// Saves the current draft.
     void SaveCmd(std::string_view cmd);

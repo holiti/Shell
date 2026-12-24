@@ -5,6 +5,10 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+set(SHELL_DATA_DIR "$ENV{HOME}/.cache/Shell")
+file(MAKE_DIRECTORY "${SHELL_DATA_DIR}")
+file(MAKE_DIRECTORY "${SHELL_DATA_DIR}/file")
+
 include(CTest)
 include(cmake/Dependencies.cmake)
 include(cmake/Doxygen.cmake)
@@ -43,6 +47,9 @@ target_link_libraries(main
         spdlog::spdlog
 )
 
+target_compile_definitions(parser PUBLIC
+    SHELL_DATA_DIR="${SHELL_DATA_DIR}"
+)
 
 
 

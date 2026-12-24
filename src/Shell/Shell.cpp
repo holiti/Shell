@@ -1,6 +1,7 @@
 #include "Shell.h"
 
 #include "AST.h"
+#include "ArgParser.h"
 #include "Console.h"
 #include "History.h"
 #include "JobManager.h"
@@ -8,32 +9,20 @@
 #include "Terminal.h"
 #include "Tokenizer.h"
 #include "spdlog/sinks/basic_file_sink.h"
+#include "spdlog/sinks/stdout_color_sinks.h"
 #include "spdlog/spdlog.h"
 
-#include <cstdio>
 #include <exception>
-#include <utility>
+#include <optional>
 
-// Configure the log before the Shell members install signal handlers.
-static bool ConfigureLogging() {
-    try {
-        auto logger = spdlog::basic_logger_mt("file_logger", "data/logs/shell.log", false);
-        logger->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [pid %P] [%l] %v");
-        logger->set_level(spdlog::level::debug);
-        // Do not leave buffered records behind across fork(), execvp() or _exit().
-        logger->flush_on(spdlog::level::debug);
-        spdlog::set_default_logger(std::move(logger));
-        return true;
-    } catch (const spdlog::spdlog_ex& ex) {
-        // Prevent the default console logger from writing into a command's stdout.
-        spdlog::set_level(spdlog::level::off);
-        std::fprintf(stderr, "Shell: file logging disabled: %s\n", ex.what());
-        return false;
-    }
+Shell* Shell::this_ = nullptr;
+
+Shell::Shell(const ArgumentParser::Arguments& args) : history_(args.history_file_) {
 }
 
-Shell::Shell() {
-    spdlog::info("Shell: initialized");
+Shell::~Shell() {
+    term_.SetCanonical();
+    sig_.DefaultSignals();
 }
 
 History& Shell::GetHistory() {
@@ -69,8 +58,36 @@ void Shell::Run() {
     }
 }
 
+void Shell::Init(int argc, char** argv) {
+    // loger
+    auto args = ArgumentParser().Parse(argc, argv);
+    std::shared_ptr<spdlog::logger> logger;
+
+    if (args.spdlog_file_ == "console") {
+        logger = spdlog::stderr_color_mt("Shell");
+    } else {
+        logger = spdlog::basic_logger_mt("Shell", args.spdlog_file_, true);
+    }
+
+    const auto level = args.spdlog_level_.value_or(spdlog::level::info);
+
+    logger->set_level(level);
+    logger->flush_on(level);
+
+    logger->set_pattern("[%Y-%m-%d %T.%e] [PID %P] [%^%l%$] %v");
+
+    spdlog::set_default_logger(logger);
+
+    // shell
+    static Shell shell_(args);
+    this_ = &shell_;
+
+    if (args.cmd_) {
+        List tree = Parser(Tokenizer(*args.cmd_)).MakeAst();
+        std::exit(shell_.exec_.Execute(tree));
+    }
+}
+
 Shell& Shell::Instant() {
-    [[maybe_unused]] static const bool logging_enabled = ConfigureLogging();
-    static Shell shell_;
-    return shell_;
+    return *this_;
 }

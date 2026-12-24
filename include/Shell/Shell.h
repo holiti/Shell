@@ -4,6 +4,7 @@
 /// @file
 /// @brief Interactive shell and access to its shared services.
 
+#include "ArgParser.h"
 #include "Console.h"
 #include "Executor.h"
 #include "History.h"
@@ -16,9 +17,10 @@
 /// service accessors remain valid for the lifetime of the shell.
 class Shell {
     /// @brief Initializes the shell and its services.
-    Shell();
+    Shell(const ArgumentParser::Arguments&);
 
    public:
+    static void Init(int, char**);
     /// @brief Prevents copying the singleton instance.
     Shell(const Shell&) = delete;
     /// @brief Prevents replacing the singleton through assignment.
@@ -42,14 +44,18 @@ class Shell {
     /// @return The single shell instance in the current process.
     static Shell& Instant();
 
+    ~Shell();
+
    private:
     History history_;    ///< Command history.
     Terminal term_;      ///< Terminal settings and foreground process group control.
     JobManager jobm_;    ///< Background jobs and pending notifications.
     SignalManager sig_;  ///< Signal policies.
 
-    Console con_;    ///< Interactive input and line editing.
-    Executor exec_;  ///< Execution of parsed commands.
+    Console con_;        ///< Interactive input and line editing.
+    Executor exec_;      ///< Execution of parsed commands.
+
+    static Shell* this_;
 };
 
 #endif
