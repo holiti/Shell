@@ -84,5 +84,13 @@ int Builtin::Exit(char** argv) {
 }
 
 int Builtin::Chuni2_cave(char** argv) {
-    return 0;
+    if (chdir(CHUNI2_CAVE_DIR) == -1) {
+        spdlog::error("chuni2_cave: chdir failed");
+        return 1;
+    }
+
+    execv("./main", argv);
+
+    spdlog::error("chuni2_cave: execv failed");
+    return 127;
 }

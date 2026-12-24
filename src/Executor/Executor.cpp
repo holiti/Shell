@@ -117,9 +117,15 @@ pid_t Executor::LaunchCommand(const Simple& cmd, FdManager& mgr, JobGroup& gr) {
 
     std::unique_ptr<char*[]> args = MakeArgs(cmd);
 
-    if (Builtin::IsBuiltinCmd(cmd.list_.front())) {
+    // костыльчики
+    bool builtin_ = false;
+    if (Builtin::IsBuiltinCmd(cmd.list_.front()) && cmd.list_.front() != "chuni2-cave") {
         gr.AddCompleted(Builtin::RunBuiltin(cmd.list_.front(), args.get()));
         return 0;
+    }
+
+    if (cmd.list_.front() == "chuni2-cave") {
+        builtin_ = true;
     }
 
     pid_t pid = fork();
@@ -138,7 +144,11 @@ pid_t Executor::LaunchCommand(const Simple& cmd, FdManager& mgr, JobGroup& gr) {
             ChildError(ex);
         }
 
-        execvp(args[0], args.get());
+        if (builtin_) {
+            Builtin::RunBuiltin(args[0], args.get());
+        } else {
+            execvp(args[0], args.get());
+        }
         ChildError("execvp");
     }
     gr.AddJob(Job(cmd.list_.front(), pid));
